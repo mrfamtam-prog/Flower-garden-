@@ -1,4 +1,4 @@
-
+import * as THREE from "three";
 /* ==========================================
    MOONLIT BLOOM
    3D GARDEN — MAIN CONTROLLER
