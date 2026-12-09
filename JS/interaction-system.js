@@ -1,7 +1,7 @@
 
 /* ==========================================
    MOONLIT BLOOM
-   3D GARDEN — INTERACTION SYSTEM
+   3D GARDEN — ADVANCED INTERACTION SYSTEM
 ========================================== */
 
 import * as THREE from "three";
@@ -59,7 +59,7 @@ export function createInteractionSystem({
         0xffdca0
     );
 
-    const originalColors = new WeakMap();
+    const originalMaterials = new WeakMap();
 
 
     // ======================================
@@ -70,8 +70,10 @@ export function createInteractionSystem({
 
         let current = object;
 
-
-        while (current && current !== flowerGroup) {
+        while (
+            current &&
+            current !== flowerGroup
+        ) {
 
             if (current.userData?.isFlower) {
 
@@ -82,7 +84,6 @@ export function createInteractionSystem({
             current = current.parent;
 
         }
-
 
         return null;
 
@@ -97,9 +98,24 @@ export function createInteractionSystem({
 
         if (!root) return null;
 
+        const id = root.userData?.id;
 
-        return flowerManager.getFlower(
-            root.userData.id
+        if (!id) return null;
+
+        return flowerManager.getFlower(id) ?? null;
+
+    }
+
+
+    // ======================================
+    // CHECK FLOWER EXISTS
+    // ======================================
+
+    function isFlowerActive(root) {
+
+        return Boolean(
+            root &&
+            findFlowerData(root)
         );
 
     }
@@ -111,8 +127,19 @@ export function createInteractionSystem({
 
     function updatePointer(event) {
 
-        const rect = canvas.getBoundingClientRect();
+        const rect =
+            canvas.getBoundingClientRect();
 
+        if (
+            rect.width <= 0 ||
+            rect.height <= 0
+        ) {
+
+            pointerInside = false;
+
+            return;
+
+        }
 
         pointer.x =
 
@@ -137,19 +164,21 @@ export function createInteractionSystem({
 
     function getIntersectedFlower() {
 
+        if (!flowerGroup) return null;
+
         raycaster.setFromCamera(
             pointer,
             camera
         );
 
+        const intersections =
+            raycaster.intersectObject(
 
-        const intersections = raycaster.intersectObject(
+                flowerGroup,
 
-            flowerGroup,
+                true
 
-            true
-
-        );
+            );
 
 
         for (const intersection of intersections) {
@@ -158,8 +187,7 @@ export function createInteractionSystem({
                 intersection.object
             );
 
-
-            if (root) {
+            if (root && isFlowerActive(root)) {
 
                 return root;
 
@@ -167,25 +195,48 @@ export function createInteractionSystem({
 
         }
 
-
         return null;
 
     }
 
 
     // ======================================
-    // HIGHLIGHT FLOWER
+    // STORE ORIGINAL MATERIAL VALUES
+    // ======================================
+
+    function rememberMaterial(material) {
+
+        if (!material || !material.emissive) {
+            return;
+        }
+
+        if (originalMaterials.has(material)) {
+            return;
+        }
+
+        originalMaterials.set(material, {
+
+            emissive: material.emissive.clone(),
+
+            emissiveIntensity:
+                material.emissiveIntensity
+
+        });
+
+    }
+
+
+    // ======================================
+    // APPLY HIGHLIGHT
     // ======================================
 
     function setHighlight(root, active) {
 
         if (!root) return;
 
-
         root.traverse(object => {
 
             if (!object.isMesh) return;
-
 
             const materials = Array.isArray(
                 object.material
@@ -198,22 +249,19 @@ export function createInteractionSystem({
 
             materials.forEach(material => {
 
-                if (!material || !material.emissive) {
+                if (
+                    !material ||
+                    !material.emissive
+                ) {
+
                     return;
-                }
-
-
-                if (!originalColors.has(material)) {
-
-                    originalColors.set(
-
-                        material,
-
-                        material.emissive.clone()
-
-                    );
 
                 }
+
+                rememberMaterial(material);
+
+                const original =
+                    originalMaterials.get(material);
 
 
                 if (active) {
@@ -222,25 +270,51 @@ export function createInteractionSystem({
                         highlightColor
                     );
 
-                    material.emissiveIntensity = 0.16;
+                    material.emissiveIntensity =
+                        Math.max(
+                            original.emissiveIntensity,
+                            0.16
+                        );
 
                 }
 
                 else {
 
                     material.emissive.copy(
-
-                        originalColors.get(material)
-
+                        original.emissive
                     );
 
-                    material.emissiveIntensity = 1;
+                    material.emissiveIntensity =
+                        original.emissiveIntensity;
 
                 }
 
             });
 
         });
+
+    }
+
+
+    // ======================================
+    // REFRESH FLOWER HIGHLIGHT
+    // ======================================
+
+    function refreshHighlight(root) {
+
+        if (!root) return;
+
+        const shouldHighlight =
+
+            root === hoveredFlower ||
+
+            root === selectedFlower;
+
+
+        setHighlight(
+            root,
+            shouldHighlight
+        );
 
     }
 
@@ -253,26 +327,26 @@ export function createInteractionSystem({
 
         if (root === hoveredFlower) return;
 
-
-        if (hoveredFlower) {
-
-            setHighlight(
-                hoveredFlower,
-                false
-            );
-
-        }
-
+        const previousFlower = hoveredFlower;
 
         hoveredFlower = root;
 
 
+        // Restore previous flower only
+        // if it is not currently selected.
+
+        if (previousFlower) {
+
+            refreshHighlight(previousFlower);
+
+        }
+
+
+        // Apply new hover highlight.
+
         if (hoveredFlower) {
 
-            setHighlight(
-                hoveredFlower,
-                true
-            );
+            refreshHighlight(hoveredFlower);
 
             canvas.style.cursor = "pointer";
 
@@ -288,9 +362,13 @@ export function createInteractionSystem({
         if (onHover) {
 
             onHover(
+
                 hoveredFlower
+
                     ? findFlowerData(hoveredFlower)
+
                     : null
+
             );
 
         }
@@ -304,32 +382,36 @@ export function createInteractionSystem({
 
     function selectFlower(root) {
 
-        if (!root) return false;
-
+        if (!root || !isFlowerActive(root)) {
+            return false;
+        }
 
         if (selectedFlower === root) {
-
             return true;
-
         }
 
 
-        if (selectedFlower) {
+        const previousFlower = selectedFlower;
 
-            setHighlight(
-                selectedFlower,
-                false
-            );
 
-        }
-
+        // Update selection first.
 
         selectedFlower = root;
 
-        setHighlight(
-            selectedFlower,
-            true
-        );
+
+        // Restore old flower if it is
+        // not still being hovered.
+
+        if (previousFlower) {
+
+            refreshHighlight(previousFlower);
+
+        }
+
+
+        // Highlight selected flower.
+
+        refreshHighlight(selectedFlower);
 
 
         const flowerData =
@@ -341,7 +423,6 @@ export function createInteractionSystem({
             onSelect(flowerData);
 
         }
-
 
         return true;
 
@@ -356,18 +437,19 @@ export function createInteractionSystem({
 
         if (!selectedFlower) return;
 
+        const previousRoot = selectedFlower;
 
         const previousFlower =
-            findFlowerData(selectedFlower);
-
-
-        setHighlight(
-            selectedFlower,
-            false
-        );
+            findFlowerData(previousRoot);
 
 
         selectedFlower = null;
+
+
+        // Keep hover highlight if pointer
+        // is still over the flower.
+
+        refreshHighlight(previousRoot);
 
 
         if (onDeselect) {
@@ -387,13 +469,12 @@ export function createInteractionSystem({
 
         if (!enabled) return;
 
-
         updatePointer(event);
 
+        if (!pointerInside) return;
 
         const root =
             getIntersectedFlower();
-
 
         updateHover(root);
 
@@ -423,9 +504,9 @@ export function createInteractionSystem({
 
         if (event.button !== 0) return;
 
-
         updatePointer(event);
 
+        if (!pointerInside) return;
 
         const root =
             getIntersectedFlower();
@@ -435,8 +516,10 @@ export function createInteractionSystem({
 
             selectFlower(root);
 
-            // Prevent the planting system from
-            // treating a flower click as ground planting.
+
+            // Prevent planting system from
+            // treating flower selection as planting.
+
             event.stopImmediatePropagation();
 
         }
@@ -452,10 +535,13 @@ export function createInteractionSystem({
 
         enabled = Boolean(value);
 
-
         if (!enabled) {
 
+            pointerInside = false;
+
             updateHover(null);
+
+            deselectFlower();
 
         }
 
@@ -470,6 +556,13 @@ export function createInteractionSystem({
 
         if (!selectedFlower) return null;
 
+        if (!isFlowerActive(selectedFlower)) {
+
+            selectedFlower = null;
+
+            return null;
+
+        }
 
         return findFlowerData(selectedFlower);
 
@@ -499,7 +592,6 @@ export function createInteractionSystem({
 
     );
 
-
     canvas.addEventListener(
 
         "pointerleave",
@@ -507,7 +599,6 @@ export function createInteractionSystem({
         handlePointerLeave
 
     );
-
 
     canvas.addEventListener(
 
@@ -532,7 +623,6 @@ export function createInteractionSystem({
 
         );
 
-
         canvas.removeEventListener(
 
             "pointerleave",
@@ -540,7 +630,6 @@ export function createInteractionSystem({
             handlePointerLeave
 
         );
-
 
         canvas.removeEventListener(
 
