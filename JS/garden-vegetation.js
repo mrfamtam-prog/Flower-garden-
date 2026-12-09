@@ -36,8 +36,11 @@ export function createGardenVegetation(scene, options = {}) {
 
     group.name = "GardenVegetation";
 
-    scene.userData.environment?.add(group)
-        || scene.add(group);
+    if (scene.userData.environment) {
+        scene.userData.environment.add(group);
+    } else {
+        scene.add(group);
+    }
 
 
     // ======================================
