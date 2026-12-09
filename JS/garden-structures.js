@@ -5,9 +5,7 @@
 ========================================== */
 
 import * as THREE from "three";
-
 import { random } from "./utils.js";
-
 import { getTerrainHeight } from "./environment.js";
 
 
@@ -26,11 +24,13 @@ export function createGardenStructures(scene, options = {}) {
     };
 
     const group = new THREE.Group();
-
     group.name = "GardenStructures";
 
-    scene.userData.environment?.add(group)
-        || scene.add(group);
+    if (scene.userData.environment) {
+        scene.userData.environment.add(group);
+    } else {
+        scene.add(group);
+    }
 
 
     // ======================================
@@ -74,13 +74,11 @@ export function createGardenStructures(scene, options = {}) {
     // ======================================
 
     const archX = options.positionX ?? 0;
-
     const archZ = settings.positionZ;
 
     const groundY = getTerrainHeight(archX, archZ);
 
     const halfWidth = settings.archWidth / 2;
-
     const postHeight = settings.archHeight * 0.82;
 
 
@@ -104,6 +102,12 @@ export function createGardenStructures(scene, options = {}) {
         0.18,
         0.55,
         0.22
+    );
+
+    const postCapGeometry = new THREE.BoxGeometry(
+        0.34,
+        0.12,
+        0.34
     );
 
     const vineGeometry = new THREE.CylinderGeometry(
@@ -145,14 +149,13 @@ export function createGardenStructures(scene, options = {}) {
         post.receiveShadow = true;
 
         group.add(post);
-
         posts.push(post);
 
 
         // Decorative post caps
 
         const cap = new THREE.Mesh(
-            new THREE.BoxGeometry(0.34, 0.12, 0.34),
+            postCapGeometry,
             woodHighlightMaterial
         );
 
@@ -207,7 +210,6 @@ export function createGardenStructures(scene, options = {}) {
         );
 
         support.rotation.z = Math.PI / 2;
-
         support.castShadow = true;
 
         group.add(support);
@@ -223,7 +225,6 @@ export function createGardenStructures(scene, options = {}) {
 
     const vinePairs = Math.floor(settings.vineCount / 2);
 
-
     for (let i = 0; i < vinePairs; i++) {
 
         const side = i % 2 === 0 ? -1 : 1;
@@ -233,7 +234,6 @@ export function createGardenStructures(scene, options = {}) {
         const x = archX + side * halfWidth;
 
         const startY = groundY + 0.25;
-
         const endY = groundY + postHeight;
 
         const y = THREE.MathUtils.lerp(
@@ -252,7 +252,6 @@ export function createGardenStructures(scene, options = {}) {
         const segmentHeight = 0.55;
 
         segment.scale.y = segmentHeight;
-
         segment.position.y = 0;
 
         vine.position.set(
@@ -262,7 +261,6 @@ export function createGardenStructures(scene, options = {}) {
         );
 
         vine.add(segment);
-
         group.add(vine);
 
         vines.push(vine);
@@ -290,7 +288,6 @@ export function createGardenStructures(scene, options = {}) {
         );
 
         leaf.rotation.z = random(-0.8, 0.8);
-
         leaf.castShadow = true;
 
         group.add(leaf);
@@ -303,7 +300,6 @@ export function createGardenStructures(scene, options = {}) {
     // ======================================
 
     group.userData.isGardenStructure = true;
-
     group.userData.structureType = "flower-arch";
 
 
@@ -316,19 +312,14 @@ export function createGardenStructures(scene, options = {}) {
         group.parent?.remove(group);
 
         postGeometry.dispose();
-
         beamGeometry.dispose();
-
         supportGeometry.dispose();
-
+        postCapGeometry.dispose();
         vineGeometry.dispose();
-
         leafGeometry.dispose();
 
         woodMaterial.dispose();
-
         woodHighlightMaterial.dispose();
-
         vineMaterial.dispose();
 
         for (const material of leafMaterials) {
@@ -336,7 +327,6 @@ export function createGardenStructures(scene, options = {}) {
         }
 
         vines.length = 0;
-
         posts.length = 0;
 
     }
