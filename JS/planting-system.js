@@ -1,17 +1,11 @@
 
 /* ==========================================
    MOONLIT BLOOM
-   3D GARDEN — ADVANCED FLOWER PLANTING
-   Tulip • Lily • Sunflower • Daisy
+   3D GARDEN — FLOWER PLANTING SYSTEM
 ========================================== */
 
 import * as THREE from "three";
 import { CONFIG } from "./config.js";
-
-
-// ==========================================
-// CREATE PLANTING SYSTEM
-// ==========================================
 
 export function createPlantingSystem(
     scene,
@@ -19,46 +13,27 @@ export function createPlantingSystem(
     container,
     flowerManager
 ) {
-
     const raycaster = new THREE.Raycaster();
     const pointer = new THREE.Vector2();
 
-    const ground = scene.userData.ground;
+    const ground = scene?.userData?.ground;
 
-    // Accept either a canvas or a parent container.
+    // Accept either the canvas itself or its parent container.
     const canvas = container?.isCanvas
         ? container
         : container?.querySelector?.("canvas");
 
-    const eventTarget = canvas || container;
-
-
-    // ======================================
-    // VALIDATION
-    // ======================================
-
-    if (!scene || !camera || !container || !flowerManager) {
-        throw new Error(
-            "Planting system: missing required dependencies."
-        );
+    if (!canvas) {
+        throw new Error("Garden canvas not found.");
     }
 
     if (!ground) {
-        throw new Error(
-            "Planting system: garden ground not found."
-        );
+        throw new Error("Planting ground not found.");
     }
 
-    if (!eventTarget?.addEventListener) {
-        throw new Error(
-            "Planting system: valid canvas or container required."
-        );
+    if (!flowerManager) {
+        throw new Error("Flower manager not found.");
     }
-
-
-    // ======================================
-    // SYSTEM STATE
-    // ======================================
 
     let selectedFlower = "daisy";
     let isEnabled = true;
@@ -68,62 +43,21 @@ export function createPlantingSystem(
     let onPlant = null;
     let onError = null;
 
-
-    // ======================================
-    // AVAILABLE FLOWER TYPES
-    // ======================================
-
     function getAvailableTypes() {
         return Object.keys(CONFIG.flowers.types);
     }
 
-
-    // ======================================
-    // CHECK INTERACTIVE UI
-    // ======================================
-
     function isUIElement(target) {
-
-        if (!(target instanceof Element)) {
-            return false;
-        }
-
-        return Boolean(
-            target.closest(
+        return target instanceof Element &&
+            Boolean(target.closest(
                 "button, input, select, textarea, " +
-                "[data-flower], [data-planting-toggle], " +
-                "[data-clear-garden], [data-save-garden], " +
-                "[data-load-garden], a, [role='button']"
-            )
-        );
+                "a, [role='button'], [data-flower], " +
+                "[data-planting-toggle], [data-clear-garden], " +
+                "[data-save-garden], [data-load-garden]"
+            ));
     }
-
-
-    // ======================================
-    // CHECK CANVAS TARGET
-    // ======================================
-
-    function isCanvasTarget(target) {
-
-        if (!canvas) {
-            return target === eventTarget;
-        }
-
-        return target === canvas ||
-            canvas.contains(target);
-    }
-
-
-    // ======================================
-    // UPDATE POINTER
-    // ======================================
 
     function updatePointer(event) {
-
-        if (!canvas) {
-            return false;
-        }
-
         const rect = canvas.getBoundingClientRect();
 
         if (!rect.width || !rect.height) {
@@ -139,16 +73,8 @@ export function createPlantingSystem(
         return true;
     }
 
-
-    // ======================================
-    // FIND GROUND POSITION
-    // ======================================
-
     function getGroundPosition(event) {
-
-        if (!updatePointer(event)) {
-            return null;
-        }
+        if (!updatePointer(event)) return null;
 
         raycaster.setFromCamera(pointer, camera);
 
@@ -163,23 +89,14 @@ export function createPlantingSystem(
 
         const point = intersections[0].point;
 
-        const width =
-            ground.geometry?.parameters?.width;
+        const width = ground.geometry.parameters.width;
+        const depth = ground.geometry.parameters.height;
 
-        const depth =
-            ground.geometry?.parameters?.height;
-
-        if (width && depth) {
-
-            const halfWidth = width / 2;
-            const halfDepth = depth / 2;
-
-            if (
-                Math.abs(point.x) > halfWidth ||
-                Math.abs(point.z) > halfDepth
-            ) {
-                return null;
-            }
+        if (
+            Math.abs(point.x) > width / 2 ||
+            Math.abs(point.z) > depth / 2
+        ) {
+            return null;
         }
 
         return {
@@ -189,25 +106,17 @@ export function createPlantingSystem(
         };
     }
 
-
-    // ======================================
-    // PLANT FLOWER
-    // ======================================
-
     async function plantAt(clientX, clientY) {
-
-        if (!isEnabled || disposed) {
-            return null;
-        }
+        if (!isEnabled || disposed) return null;
 
         try {
-
             const position = getGroundPosition({
                 clientX,
                 clientY
             });
 
             if (!position) {
+                console.log("No plantable ground at this position.");
                 return null;
             }
 
@@ -222,14 +131,10 @@ export function createPlantingSystem(
                 }
             );
 
-            if (!flower) {
-                return null;
-            }
-
             if (disposed) {
-
-                flowerManager.removeFlower(flower.id);
-
+                if (flower?.id) {
+                    flowerManager.removeFlower(flower.id);
+                }
                 return null;
             }
 
@@ -237,14 +142,15 @@ export function createPlantingSystem(
                 onPlant(flower, position);
             }
 
-            return flower;
-
-        } catch (error) {
-
-            console.error(
-                "Flower planting failed:",
-                error
+            console.log(
+                "Flower planted:",
+                flower.type,
+                position
             );
+
+            return flower;
+        } catch (error) {
+            console.error("Flower planting failed:", error);
 
             if (onError) {
                 onError(error);
@@ -254,40 +160,26 @@ export function createPlantingSystem(
         }
     }
 
-
-    // ======================================
-    // POINTER DOWN
-    // ======================================
-
     function handlePointerDown(event) {
-
         if (!isEnabled || disposed) return;
-
-        if (!isCanvasTarget(event.target)) return;
-
+        if (event.button !== 0) return;
         if (isUIElement(event.target)) return;
-
-        if (
-            event.pointerType === "mouse" &&
-            event.button !== 0
-        ) {
-            return;
-        }
 
         pointerStart = {
             x: event.clientX,
             y: event.clientY,
             pointerId: event.pointerId
         };
+
+        // Keep receiving pointer events if the pointer moves slightly.
+        try {
+            canvas.setPointerCapture(event.pointerId);
+        } catch (_) {
+            // Pointer capture may not be available in every browser.
+        }
     }
 
-
-    // ======================================
-    // POINTER UP
-    // ======================================
-
     function handlePointerUp(event) {
-
         if (!pointerStart) return;
 
         if (event.pointerId !== pointerStart.pointerId) {
@@ -301,150 +193,69 @@ export function createPlantingSystem(
 
         pointerStart = null;
 
-        // Ignore camera drag gestures.
+        // Ignore clicks that were actually camera-drag gestures.
         if (distance > 8) return;
-
         if (!isEnabled || disposed) return;
-
-        if (!isCanvasTarget(event.target)) return;
-
         if (isUIElement(event.target)) return;
 
-        plantAt(
-            event.clientX,
-            event.clientY
-        );
+        plantAt(event.clientX, event.clientY);
     }
-
-
-    // ======================================
-    // POINTER CANCEL
-    // ======================================
 
     function handlePointerCancel() {
         pointerStart = null;
     }
 
-
-    // ======================================
-    // SELECT FLOWER
-    // ======================================
-
     function setSelectedFlower(type) {
-
         if (!getAvailableTypes().includes(type)) {
-
-            console.warn(
-                "Unknown flower type:",
-                type
-            );
-
+            console.warn("Unknown flower type:", type);
             return false;
         }
 
         selectedFlower = type;
+        console.log("Selected flower:", type);
 
         return true;
     }
 
-
-    // ======================================
-    // ENABLE / DISABLE PLANTING
-    // ======================================
-
     function setEnabled(value) {
-
         isEnabled = Boolean(value);
-
         pointerStart = null;
     }
 
-
-    // ======================================
-    // CALLBACKS
-    // ======================================
-
     function setCallbacks(callbacks = {}) {
-
         onPlant = callbacks.onPlant ?? null;
-
         onError = callbacks.onError ?? null;
     }
 
-
-    // ======================================
-    // EVENT LISTENERS
-    // ======================================
-
-    eventTarget.addEventListener(
-        "pointerdown",
-        handlePointerDown
-    );
-
-    eventTarget.addEventListener(
-        "pointerup",
-        handlePointerUp
-    );
-
-    eventTarget.addEventListener(
-        "pointercancel",
-        handlePointerCancel
-    );
-
-
-    // ======================================
-    // DISPOSE
-    // ======================================
+    // Listen directly on the actual Three.js canvas.
+    canvas.addEventListener("pointerdown", handlePointerDown);
+    canvas.addEventListener("pointerup", handlePointerUp);
+    canvas.addEventListener("pointercancel", handlePointerCancel);
 
     function dispose() {
-
         if (disposed) return;
 
         disposed = true;
 
-        eventTarget.removeEventListener(
-            "pointerdown",
-            handlePointerDown
-        );
-
-        eventTarget.removeEventListener(
-            "pointerup",
-            handlePointerUp
-        );
-
-        eventTarget.removeEventListener(
-            "pointercancel",
-            handlePointerCancel
-        );
+        canvas.removeEventListener("pointerdown", handlePointerDown);
+        canvas.removeEventListener("pointerup", handlePointerUp);
+        canvas.removeEventListener("pointercancel", handlePointerCancel);
 
         pointerStart = null;
-
         onPlant = null;
         onError = null;
     }
 
-
-    // ======================================
-    // PUBLIC API
-    // ======================================
+    console.log("🌱 Flower planting system ready.");
 
     return {
-
         plantAt,
-
         setSelectedFlower,
-
         setEnabled,
-
         setCallbacks,
-
         getSelectedFlower: () => selectedFlower,
-
         getAvailableTypes,
-
         isEnabled: () => isEnabled,
-
         dispose
-
     };
 }
