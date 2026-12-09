@@ -2,6 +2,7 @@
 /* ==========================================
    MOONLIT BLOOM
    3D GARDEN — GLOBAL CONFIGURATION
+   Four Realistic Flower Models
 ========================================== */
 
 export const CONFIG = {
@@ -103,11 +104,6 @@ export const CONFIG = {
 
         types: {
 
-            rose: {
-                model: "rose.glb",
-                scale: 1.0
-            },
-
             tulip: {
                 model: "tulip.glb",
                 scale: 1.0
@@ -120,6 +116,11 @@ export const CONFIG = {
 
             sunflower: {
                 model: "sunflower.glb",
+                scale: 1.0
+            },
+
+            daisy: {
+                model: "daisy.glb",
                 scale: 1.0
             }
         }
