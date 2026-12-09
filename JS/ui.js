@@ -2,25 +2,17 @@
 /* ==========================================
    MOONLIT BLOOM
    3D GARDEN — USER INTERFACE SYSTEM
+   Updated: Four Flower Selection
 ========================================== */
 
-
 export function createGardenUI({
-
     plantingSystem,
-
     flowerManager,
-
     saveSystem = null,
-
     onClear = null,
-
     onSave = null,
-
     onLoad = null
-
 }) {
-
 
     // ======================================
     // DOM ELEMENTS
@@ -60,29 +52,25 @@ export function createGardenUI({
 
 
     // ======================================
+    // FLOWER CONFIGURATION
+    // ======================================
+
+    const flowerNames = {
+        tulip: "Tulip",
+        lily: "Lily",
+        sunflower: "Sunflower",
+        daisy: "Daisy"
+    };
+
+
+    // ======================================
     // UI STATE
     // ======================================
 
-    let selectedFlower = "rose";
-
+    let selectedFlower = "daisy";
     let plantingEnabled = true;
-
     let statusTimeout = null;
-
     let disposed = false;
-
-
-    const flowerNames = {
-
-        rose: "Rose",
-
-        tulip: "Tulip",
-
-        lily: "Lily",
-
-        sunflower: "Sunflower"
-
-    };
 
 
     // ======================================
@@ -91,24 +79,17 @@ export function createGardenUI({
 
     function showStatus(message, duration = 2500) {
 
-        if (!statusDisplay) return;
+        if (disposed || !statusDisplay) return;
 
         statusDisplay.textContent = message;
-
         statusDisplay.classList.add("is-visible");
 
-
         clearTimeout(statusTimeout);
-
 
         statusTimeout = setTimeout(() => {
 
             if (!disposed) {
-
-                statusDisplay.classList.remove(
-                    "is-visible"
-                );
-
+                statusDisplay.classList.remove("is-visible");
             }
 
         }, duration);
@@ -132,33 +113,26 @@ export function createGardenUI({
 
 
     // ======================================
-    // UPDATE SELECTED FLOWER DISPLAY
+    // UPDATE SELECTED FLOWER
     // ======================================
 
     function updateSelectedFlower() {
 
-        const name =
-            flowerNames[selectedFlower] || selectedFlower;
-
+        const name = flowerNames[selectedFlower];
 
         if (selectedFlowerDisplay) {
-
             selectedFlowerDisplay.textContent = name;
-
         }
-
 
         flowerButtons.forEach(button => {
 
             const isSelected =
                 button.dataset.flower === selectedFlower;
 
-
             button.classList.toggle(
                 "is-selected",
                 isSelected
             );
-
 
             button.setAttribute(
                 "aria-pressed",
@@ -176,24 +150,22 @@ export function createGardenUI({
 
     function selectFlower(type) {
 
-        if (!flowerNames[type]) return;
-
+        if (disposed || !flowerNames[type]) {
+            return false;
+        }
 
         const success =
             plantingSystem.setSelectedFlower(type);
 
-
-        if (!success) return;
-
+        if (!success) return false;
 
         selectedFlower = type;
 
         updateSelectedFlower();
 
+        showStatus(`${flowerNames[type]} selected`);
 
-        showStatus(
-            `${flowerNames[type]} selected`
-        );
+        return true;
 
     }
 
@@ -204,12 +176,11 @@ export function createGardenUI({
 
     function togglePlanting() {
 
+        if (disposed) return;
+
         plantingEnabled = !plantingEnabled;
 
-        plantingSystem.setEnabled(
-            plantingEnabled
-        );
-
+        plantingSystem.setEnabled(plantingEnabled);
 
         if (plantingToggle) {
 
@@ -223,7 +194,6 @@ export function createGardenUI({
                 String(plantingEnabled)
             );
 
-
             plantingToggle.textContent =
                 plantingEnabled
                     ? "Planting: ON"
@@ -231,13 +201,10 @@ export function createGardenUI({
 
         }
 
-
         showStatus(
-
             plantingEnabled
                 ? "Planting mode enabled"
                 : "Planting mode disabled"
-
         );
 
     }
@@ -249,26 +216,24 @@ export function createGardenUI({
 
     async function clearGarden() {
 
+        if (disposed) return;
+
         const confirmed = window.confirm(
             "Are you sure you want to clear your garden?"
         );
 
-
         if (!confirmed) return;
-
 
         try {
 
             if (onClear) {
-
                 await onClear();
-
             }
 
-            else if (flowerManager.clearGarden) {
-
+            else if (
+                typeof flowerManager.clearGarden === "function"
+            ) {
                 flowerManager.clearGarden();
-
             }
 
             updateFlowerCount();
@@ -297,21 +262,19 @@ export function createGardenUI({
 
     async function saveGarden() {
 
+        if (disposed) return;
+
         try {
 
             if (onSave) {
-
                 await onSave();
-
             }
 
             else if (
                 saveSystem &&
                 typeof saveSystem.saveGarden === "function"
             ) {
-
                 await saveSystem.saveGarden();
-
             }
 
             else {
@@ -323,7 +286,6 @@ export function createGardenUI({
                 return;
 
             }
-
 
             showStatus("Garden saved successfully");
 
@@ -349,21 +311,19 @@ export function createGardenUI({
 
     async function loadGarden() {
 
+        if (disposed) return;
+
         try {
 
             if (onLoad) {
-
                 await onLoad();
-
             }
 
             else if (
                 saveSystem &&
                 typeof saveSystem.loadGarden === "function"
             ) {
-
                 await saveSystem.loadGarden();
-
             }
 
             else {
@@ -375,7 +335,6 @@ export function createGardenUI({
                 return;
 
             }
-
 
             updateFlowerCount();
 
@@ -410,7 +369,6 @@ export function createGardenUI({
 
     }
 
-
     flowerButtons.forEach(button => {
 
         button.addEventListener(
@@ -430,18 +388,15 @@ export function createGardenUI({
         togglePlanting
     );
 
-
     clearButton?.addEventListener(
         "click",
         clearGarden
     );
 
-
     saveButton?.addEventListener(
         "click",
         saveGarden
     );
-
 
     loadButton?.addEventListener(
         "click",
@@ -453,10 +408,11 @@ export function createGardenUI({
     // INITIALIZE UI
     // ======================================
 
+    // Match the planting system's initial selection.
+    plantingSystem.setSelectedFlower(selectedFlower);
+
     updateSelectedFlower();
-
     updateFlowerCount();
-
 
     if (plantingToggle) {
 
@@ -467,8 +423,7 @@ export function createGardenUI({
             "true"
         );
 
-        plantingToggle.textContent =
-            "Planting: ON";
+        plantingToggle.textContent = "Planting: ON";
 
     }
 
@@ -479,10 +434,11 @@ export function createGardenUI({
 
     function dispose() {
 
+        if (disposed) return;
+
         disposed = true;
 
         clearTimeout(statusTimeout);
-
 
         flowerButtons.forEach(button => {
 
@@ -493,24 +449,20 @@ export function createGardenUI({
 
         });
 
-
         plantingToggle?.removeEventListener(
             "click",
             togglePlanting
         );
-
 
         clearButton?.removeEventListener(
             "click",
             clearGarden
         );
 
-
         saveButton?.removeEventListener(
             "click",
             saveGarden
         );
-
 
         loadButton?.removeEventListener(
             "click",
@@ -527,13 +479,9 @@ export function createGardenUI({
     return {
 
         selectFlower,
-
         togglePlanting,
-
         updateFlowerCount,
-
         showStatus,
-
         dispose,
 
         getSelectedFlower: () => selectedFlower,
