@@ -5,7 +5,6 @@
 ========================================== */
 
 import * as THREE from "three";
-
 import { random, clamp } from "./utils.js";
 
 
@@ -16,24 +15,20 @@ import { random, clamp } from "./utils.js";
 export function createButterflySystem(scene, options = {}) {
 
     const settings = {
-
         count: options.count ?? 7,
-
         area: options.area ?? 28,
-
         flightHeight: options.flightHeight ?? 1.5,
-
         speed: options.speed ?? 0.8
-
     };
 
-
     const group = new THREE.Group();
-
     group.name = "GardenButterflies";
 
-    scene.userData.atmosphericEffects?.add(group)
-        || scene.add(group);
+    if (scene.userData.atmosphericEffects) {
+        scene.userData.atmosphericEffects.add(group);
+    } else {
+        scene.add(group);
+    }
 
 
     // ======================================
@@ -41,17 +36,11 @@ export function createButterflySystem(scene, options = {}) {
     // ======================================
 
     const colors = [
-
         "#e8b8d2",
-
         "#e8d49d",
-
         "#b9c9ec",
-
         "#d9e5cf",
-
         "#d8a9a0"
-
     ];
 
 
@@ -59,12 +48,7 @@ export function createButterflySystem(scene, options = {}) {
     // SHARED GEOMETRIES
     // ======================================
 
-    const wingGeometry = new THREE.SphereGeometry(
-        1,
-        12,
-        10
-    );
-
+    const wingGeometry = new THREE.SphereGeometry(1, 12, 10);
 
     const bodyGeometry = new THREE.CapsuleGeometry(
         0.035,
@@ -73,14 +57,12 @@ export function createButterflySystem(scene, options = {}) {
         6
     );
 
-
     const antennaGeometry = new THREE.CylinderGeometry(
         0.006,
         0.006,
         0.12,
         4
     );
-
 
     const butterflies = [];
 
@@ -92,53 +74,34 @@ export function createButterflySystem(scene, options = {}) {
     function createButterfly(index) {
 
         const butterfly = new THREE.Group();
-
         butterfly.name = `Butterfly-${index + 1}`;
-
 
         const color = colors[
             Math.floor(random(0, colors.length))
         ];
 
-
         const wingMaterial = new THREE.MeshStandardMaterial({
-
             color,
-
             roughness: 0.65,
-
             metalness: 0,
-
             side: THREE.DoubleSide,
-
             transparent: true,
-
             opacity: 0.92,
-
             emissive: color,
-
             emissiveIntensity: 0.12
-
         });
 
-
         const bodyMaterial = new THREE.MeshStandardMaterial({
-
             color: "#302c35",
-
             roughness: 0.8
-
         });
 
 
         // Body
 
         const body = new THREE.Mesh(
-
             bodyGeometry,
-
             bodyMaterial
-
         );
 
         butterfly.add(body);
@@ -149,64 +112,29 @@ export function createButterflySystem(scene, options = {}) {
         // ==================================
 
         const leftPivot = new THREE.Group();
-
         const rightPivot = new THREE.Group();
 
-
         leftPivot.position.x = -0.035;
-
         rightPivot.position.x = 0.035;
 
-
         const leftWing = new THREE.Mesh(
-
             wingGeometry,
-
             wingMaterial
-
         );
-
 
         const rightWing = new THREE.Mesh(
-
             wingGeometry,
-
             wingMaterial
-
         );
 
-
-        leftWing.scale.set(
-
-            0.19,
-
-            0.025,
-
-            0.15
-
-        );
-
-
-        rightWing.scale.set(
-
-            0.19,
-
-            0.025,
-
-            0.15
-
-        );
-
+        leftWing.scale.set(0.19, 0.025, 0.15);
+        rightWing.scale.set(0.19, 0.025, 0.15);
 
         leftWing.position.x = -0.14;
-
         rightWing.position.x = 0.14;
 
-
         leftPivot.add(leftWing);
-
         rightPivot.add(rightWing);
-
 
         butterfly.add(leftPivot, rightPivot);
 
@@ -216,40 +144,22 @@ export function createButterflySystem(scene, options = {}) {
         // ==================================
 
         const antennaLeft = new THREE.Mesh(
-
             antennaGeometry,
-
             bodyMaterial
-
         );
-
 
         const antennaRight = new THREE.Mesh(
-
             antennaGeometry,
-
             bodyMaterial
-
         );
-
 
         antennaLeft.position.set(-0.025, 0.11, 0);
-
         antennaRight.position.set(0.025, 0.11, 0);
 
-
         antennaLeft.rotation.z = -0.35;
-
         antennaRight.rotation.z = 0.35;
 
-
-        butterfly.add(
-
-            antennaLeft,
-
-            antennaRight
-
-        );
+        butterfly.add(antennaLeft, antennaRight);
 
 
         // ==================================
@@ -257,47 +167,27 @@ export function createButterflySystem(scene, options = {}) {
         // ==================================
 
         butterfly.position.set(
-
             random(-settings.area / 2, settings.area / 2),
-
             settings.flightHeight + random(0, 1.5),
-
             random(-settings.area / 2, settings.area / 2)
-
         );
-
 
         group.add(butterfly);
 
-
         butterflies.push({
-
             object: butterfly,
-
             leftWing: leftPivot,
-
             rightWing: rightPivot,
-
             phase: random(0, Math.PI * 2),
-
             speed: random(0.65, 1.3),
-
             radius: random(0.5, 1.5),
-
             direction: random(0, Math.PI * 2),
-
             baseHeight: butterfly.position.y,
-
             wingSpeed: random(7, 12),
-
             wingMaterial,
-
             bodyMaterial,
-
             antennaLeft,
-
             antennaRight
-
         });
 
     }
@@ -308,9 +198,7 @@ export function createButterflySystem(scene, options = {}) {
     // ======================================
 
     for (let i = 0; i < settings.count; i++) {
-
         createButterfly(i);
-
     }
 
 
@@ -319,25 +207,19 @@ export function createButterflySystem(scene, options = {}) {
     // ======================================
 
     let elapsed = 0;
-
     let enabled = true;
-
 
     function update(delta) {
 
         if (!enabled) return;
 
-
         elapsed += delta;
-
 
         for (const item of butterflies) {
 
             const butterfly = item.object;
 
-
             const time =
-
                 elapsed * item.speed +
                 item.phase;
 
@@ -345,23 +227,21 @@ export function createButterflySystem(scene, options = {}) {
             // Organic flying motion
 
             butterfly.position.x +=
-
                 Math.cos(time * 0.7) *
                 settings.speed *
                 0.35 *
                 delta;
 
-
             butterfly.position.z +=
-
                 Math.sin(time * 0.6) *
                 settings.speed *
                 0.35 *
                 delta;
 
 
-            butterfly.position.y =
+            // Natural floating motion
 
+            butterfly.position.y =
                 item.baseHeight +
                 Math.sin(time * 1.4) *
                 item.radius * 0.35;
@@ -370,27 +250,21 @@ export function createButterflySystem(scene, options = {}) {
             // Natural turning
 
             butterfly.rotation.y =
-
                 Math.sin(time * 0.7) * 0.8;
 
-
             butterfly.rotation.z =
-
                 Math.sin(time * 1.2) * 0.08;
 
 
             // Wing flapping
 
             const flap =
-
                 Math.sin(
                     elapsed * item.wingSpeed +
                     item.phase
                 ) * 0.8;
 
-
             item.leftWing.rotation.z = -flap;
-
             item.rightWing.rotation.z = flap;
 
 
@@ -398,29 +272,20 @@ export function createButterflySystem(scene, options = {}) {
 
             const limit = settings.area / 2;
 
-
             if (butterfly.position.x > limit) {
-
                 butterfly.position.x = -limit;
-
             }
 
             if (butterfly.position.x < -limit) {
-
                 butterfly.position.x = limit;
-
             }
 
             if (butterfly.position.z > limit) {
-
                 butterfly.position.z = -limit;
-
             }
 
             if (butterfly.position.z < -limit) {
-
                 butterfly.position.z = limit;
-
             }
 
         }
@@ -435,11 +300,9 @@ export function createButterflySystem(scene, options = {}) {
     function setEnabled(value) {
 
         enabled = Boolean(value);
-
         group.visible = enabled;
 
     }
-
 
     function setSpeed(value) {
 
@@ -456,22 +319,14 @@ export function createButterflySystem(scene, options = {}) {
 
         group.parent?.remove(group);
 
-
         wingGeometry.dispose();
-
         bodyGeometry.dispose();
-
         antennaGeometry.dispose();
 
-
         for (const item of butterflies) {
-
             item.wingMaterial.dispose();
-
             item.bodyMaterial.dispose();
-
         }
-
 
         butterflies.length = 0;
 
@@ -483,19 +338,12 @@ export function createButterflySystem(scene, options = {}) {
     // ======================================
 
     return {
-
         group,
-
         butterflies,
-
         update,
-
         setEnabled,
-
         setSpeed,
-
         dispose
-
     };
 
 }
