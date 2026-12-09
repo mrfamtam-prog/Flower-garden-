@@ -34,8 +34,11 @@ export function createTreeSystem(scene, options = {}) {
 
     group.name = "GardenTrees";
 
-    scene.userData.environment?.add(group)
-        || scene.add(group);
+    if (scene.userData.environment) {
+        scene.userData.environment.add(group);
+    } else {
+        scene.add(group);
+    }
 
 
     // ======================================
