@@ -1,7 +1,7 @@
 
 /* ==========================================
    MOONLIT BLOOM
-   3D GARDEN — NATURAL WIND SYSTEM
+   3D GARDEN — ADVANCED NATURAL WIND SYSTEM
 ========================================== */
 
 import * as THREE from "three";
@@ -45,13 +45,13 @@ export function createWindSystem(flowerManager) {
 
         if (!flower || !flower.root) return;
 
-
         if (flowers.has(flower.id)) return;
 
+        const root = flower.root;
 
         flowers.set(flower.id, {
 
-            root: flower.root,
+            root,
 
             phase: Math.random() * Math.PI * 2,
 
@@ -64,9 +64,18 @@ export function createWindSystem(flowerManager) {
             secondaryPhase:
                 Math.random() * Math.PI * 2,
 
-            baseRotationX: flower.root.rotation.x,
+            gustPhase:
+                Math.random() * Math.PI * 2,
 
-            baseRotationZ: flower.root.rotation.z
+            baseRotationX: root.rotation.x,
+
+            baseRotationY: root.rotation.y,
+
+            baseRotationZ: root.rotation.z,
+
+            currentSwayX: 0,
+
+            currentSwayZ: 0
 
         });
 
@@ -78,6 +87,10 @@ export function createWindSystem(flowerManager) {
     // ======================================
 
     function unregisterFlower(id) {
+
+        const data = flowers.get(id);
+
+        if (!data) return;
 
         flowers.delete(id);
 
@@ -93,9 +106,7 @@ export function createWindSystem(flowerManager) {
         const currentFlowers =
             flowerManager.getAllFlowers();
 
-
         const activeIds = new Set();
-
 
         currentFlowers.forEach(flower => {
 
@@ -104,7 +115,6 @@ export function createWindSystem(flowerManager) {
             registerFlower(flower);
 
         });
-
 
         for (const id of flowers.keys()) {
 
@@ -127,42 +137,43 @@ export function createWindSystem(flowerManager) {
 
         if (!enabled) return;
 
-
-        const safeDelta = Math.min(delta, 0.05);
+        const safeDelta = Math.min(
+            Math.max(delta, 0),
+            0.05
+        );
 
         elapsedTime += safeDelta;
-
 
         syncFlowers();
 
 
-        // Slowly changing wind intensity
+        // ==================================
+        // NATURAL WIND VARIATION
+        // ==================================
+
         const windVariation =
 
-            0.72 +
+            0.75 +
 
-            Math.sin(elapsedTime * 0.28) * 0.16 +
+            Math.sin(elapsedTime * 0.28) * 0.15 +
 
-            Math.sin(elapsedTime * 0.11) * 0.12;
-
+            Math.sin(elapsedTime * 0.11) * 0.10;
 
         const currentWind =
 
             windStrength *
-            Math.max(0.25, windVariation);
+            Math.max(0.3, windVariation);
 
 
         // ==================================
-        // FLOWER SWAY
+        // FLOWER SWAY ANIMATION
         // ==================================
 
         for (const data of flowers.values()) {
 
             const root = data.root;
 
-
             if (!root) continue;
-
 
             const time =
 
@@ -171,25 +182,35 @@ export function createWindSystem(flowerManager) {
                 data.frequency;
 
 
-            const primaryWave =
+            // Primary movement
 
-                Math.sin(time + data.phase);
+            const primaryWave = Math.sin(
+                time + data.phase
+            );
 
 
-            const secondaryWave =
+            // Secondary movement
+
+            const secondaryWave = Math.sin(
+
+                time * 0.55 +
+                data.secondaryPhase
+
+            );
+
+
+            // Slow wind gusts
+
+            const gustWave = Math.max(
+
+                0,
 
                 Math.sin(
-                    time * 0.55 +
-                    data.secondaryPhase
-                );
+                    elapsedTime * 0.35 +
+                    data.gustPhase
+                )
 
-
-            const gust =
-
-                Math.sin(
-                    elapsedTime * 0.19 +
-                    data.phase
-                );
+            );
 
 
             const sway =
@@ -198,62 +219,100 @@ export function createWindSystem(flowerManager) {
                 data.amplitude;
 
 
-            // Gentle organic movement
-            const targetRotationX =
+            const gustStrength =
 
-                data.baseRotationX +
+                1 + gustWave * 0.35;
+
+
+            // ==================================
+            // TARGET ROTATIONS
+            // ==================================
+
+            const targetSwayX =
 
                 windDirection.y *
+
                 primaryWave *
-                sway;
+
+                sway *
+
+                gustStrength;
 
 
-            const targetRotationZ =
-
-                data.baseRotationZ +
+            const targetSwayZ =
 
                 windDirection.x *
+
                 (
                     primaryWave * 0.7 +
                     secondaryWave * 0.3
                 ) *
-                sway;
 
+                sway *
+
+                gustStrength;
+
+
+            // ==================================
+            // SMOOTH MOVEMENT
+            // ==================================
 
             const smoothness =
 
-                1 - Math.exp(-safeDelta * 5);
+                1 - Math.exp(-safeDelta * 4.5);
 
 
-            root.rotation.x = THREE.MathUtils.lerp(
+            data.currentSwayX =
+                THREE.MathUtils.lerp(
 
-                root.rotation.x,
+                    data.currentSwayX,
 
-                targetRotationX,
+                    targetSwayX,
 
-                smoothness
+                    smoothness
 
-            );
-
-
-            root.rotation.z = THREE.MathUtils.lerp(
-
-                root.rotation.z,
-
-                targetRotationZ,
-
-                smoothness
-
-            );
+                );
 
 
-            // Very subtle wind gust response
-            root.rotation.y +=
+            data.currentSwayZ =
+                THREE.MathUtils.lerp(
 
-                gust *
-                currentWind *
-                safeDelta *
-                0.08;
+                    data.currentSwayZ,
+
+                    targetSwayZ,
+
+                    smoothness
+
+                );
+
+
+            // ==================================
+            // APPLY ROTATION
+            // ==================================
+
+            root.rotation.x =
+
+                data.baseRotationX +
+                data.currentSwayX;
+
+
+            root.rotation.y =
+
+                data.baseRotationY +
+
+                Math.sin(
+                    time * 0.35 +
+                    data.phase
+                ) *
+
+                sway *
+                0.035;
+
+
+            root.rotation.z =
+
+                data.baseRotationZ +
+                data.currentSwayZ;
 
         }
 
@@ -266,9 +325,13 @@ export function createWindSystem(flowerManager) {
 
     function setStrength(value) {
 
+        const number = Number(value);
+
+        if (!Number.isFinite(number)) return;
+
         windStrength = THREE.MathUtils.clamp(
 
-            Number(value),
+            number,
 
             0,
 
@@ -285,9 +348,13 @@ export function createWindSystem(flowerManager) {
 
     function setSpeed(value) {
 
+        const number = Number(value);
+
+        if (!Number.isFinite(number)) return;
+
         windSpeed = THREE.MathUtils.clamp(
 
-            Number(value),
+            number,
 
             0,
 
@@ -304,14 +371,47 @@ export function createWindSystem(flowerManager) {
 
     function setDirection(x, z) {
 
-        windDirection.set(x, z);
+        if (
+            !Number.isFinite(x) ||
+            !Number.isFinite(z)
+        ) return;
 
+        windDirection.set(x, z);
 
         if (windDirection.lengthSq() > 0) {
 
             windDirection.normalize();
 
         }
+
+    }
+
+
+    // ======================================
+    // RESET FLOWER ROTATIONS
+    // ======================================
+
+    function resetFlowers() {
+
+        flowers.forEach(data => {
+
+            if (!data.root) return;
+
+            data.currentSwayX = 0;
+
+            data.currentSwayZ = 0;
+
+            data.root.rotation.set(
+
+                data.baseRotationX,
+
+                data.baseRotationY,
+
+                data.baseRotationZ
+
+            );
+
+        });
 
     }
 
@@ -324,20 +424,9 @@ export function createWindSystem(flowerManager) {
 
         enabled = Boolean(value);
 
-
         if (!enabled) {
 
-            flowers.forEach(data => {
-
-                if (!data.root) return;
-
-                data.root.rotation.x =
-                    data.baseRotationX;
-
-                data.root.rotation.z =
-                    data.baseRotationZ;
-
-            });
+            resetFlowers();
 
         }
 
@@ -350,18 +439,7 @@ export function createWindSystem(flowerManager) {
 
     function dispose() {
 
-        flowers.forEach(data => {
-
-            if (!data.root) return;
-
-            data.root.rotation.x =
-                data.baseRotationX;
-
-            data.root.rotation.z =
-                data.baseRotationZ;
-
-        });
-
+        resetFlowers();
 
         flowers.clear();
 
