@@ -1,10 +1,15 @@
 
 /* ==========================================
    MOONLIT BLOOM
-   3D GARDEN — SAVE & LOAD SYSTEM
+   3D GARDEN — ADVANCED SAVE & LOAD SYSTEM
+   Version 2
 ========================================== */
 
+import { CONFIG } from "./config.js";
+
 const STORAGE_KEY = "moonlit-bloom-garden-v1";
+
+const SAVE_VERSION = 2;
 
 
 // ==========================================
@@ -23,6 +28,34 @@ export function createSaveSystem({
 
 }) {
 
+    let isLoading = false;
+
+
+    // ======================================
+    // AVAILABLE FLOWER TYPES
+    // ======================================
+
+    function getAvailableTypes() {
+
+        return Object.keys(
+            CONFIG.flowers.types
+        );
+
+    }
+
+
+    // ======================================
+    // VALIDATE NUMBER
+    // ======================================
+
+    function validNumber(value, fallback = 0) {
+
+        return Number.isFinite(Number(value))
+            ? Number(value)
+            : fallback;
+
+    }
+
 
     // ======================================
     // CREATE GARDEN DATA
@@ -33,43 +66,52 @@ export function createSaveSystem({
         const flowers =
             flowerManager.getAllFlowers();
 
+        const availableTypes =
+            getAvailableTypes();
 
-        const savedFlowers = flowers.map(flower => {
+        const savedFlowers = flowers
 
-            const root = flower.root;
+            .filter(flower =>
+                availableTypes.includes(flower.type)
+            )
 
-            return {
+            .map(flower => {
 
-                id: flower.id,
+                const root = flower.root;
 
-                type: flower.type,
+                return {
 
-                position: {
+                    id: flower.id,
 
-                    x: root.position.x,
+                    type: flower.type,
 
-                    y: root.position.y,
+                    position: {
 
-                    z: root.position.z
+                        x: root.position.x,
 
-                },
+                        y: root.position.y,
 
-                rotation: {
+                        z: root.position.z
 
-                    x: root.rotation.x,
+                    },
 
-                    y: root.rotation.y,
+                    rotation: {
 
-                    z: root.rotation.z
+                        x: root.rotation.x,
 
-                },
+                        y: root.rotation.y,
 
-                scale: root.userData.targetScale ??
-                    root.scale.x
+                        z: root.rotation.z
 
-            };
+                    },
 
-        });
+                    scale:
+                        root.userData.targetScale ??
+                        root.scale.x
+
+                };
+
+            });
 
 
         const cameraData = camera ? {
@@ -99,7 +141,7 @@ export function createSaveSystem({
 
         return {
 
-            version: 1,
+            version: SAVE_VERSION,
 
             savedAt: new Date().toISOString(),
 
@@ -123,7 +165,6 @@ export function createSaveSystem({
             const gardenData =
                 createGardenData();
 
-
             localStorage.setItem(
 
                 STORAGE_KEY,
@@ -132,11 +173,11 @@ export function createSaveSystem({
 
             );
 
-
-            console.log(
-                "Garden saved successfully."
+            console.info(
+                "Moonlit Bloom: Garden saved.",
+                gardenData.flowers.length,
+                "flowers"
             );
-
 
             return true;
 
@@ -167,22 +208,19 @@ export function createSaveSystem({
             const rawData =
                 localStorage.getItem(STORAGE_KEY);
 
-
             if (!rawData) return null;
-
 
             const data = JSON.parse(rawData);
 
-
             if (
-                data.version !== 1 ||
+                !data ||
+                ![1, SAVE_VERSION].includes(data.version) ||
                 !Array.isArray(data.flowers)
             ) {
 
                 return null;
 
             }
-
 
             return data;
 
@@ -203,6 +241,49 @@ export function createSaveSystem({
 
 
     // ======================================
+    // VALIDATE SAVED FLOWER
+    // ======================================
+
+    function validateFlower(flower) {
+
+        if (!flower || typeof flower !== "object") {
+            return false;
+        }
+
+        if (
+            !getAvailableTypes().includes(flower.type)
+        ) {
+            return false;
+        }
+
+        if (
+            !flower.position ||
+            !flower.rotation
+        ) {
+            return false;
+        }
+
+        const values = [
+
+            flower.position.x,
+            flower.position.z,
+
+            flower.rotation.x,
+            flower.rotation.y,
+            flower.rotation.z,
+
+            flower.scale
+
+        ];
+
+        return values.every(value =>
+            Number.isFinite(Number(value))
+        );
+
+    }
+
+
+    // ======================================
     // RESTORE CAMERA
     // ======================================
 
@@ -210,10 +291,14 @@ export function createSaveSystem({
 
         if (!camera || !cameraData) return;
 
-
         const position = cameraData.position;
 
-        if (position) {
+        if (
+            position &&
+            Number.isFinite(position.x) &&
+            Number.isFinite(position.y) &&
+            Number.isFinite(position.z)
+        ) {
 
             camera.position.set(
 
@@ -230,7 +315,13 @@ export function createSaveSystem({
 
         const target = cameraData.target;
 
-        if (controls && target) {
+        if (
+            controls &&
+            target &&
+            Number.isFinite(target.x) &&
+            Number.isFinite(target.y) &&
+            Number.isFinite(target.z)
+        ) {
 
             controls.target.set(
 
@@ -255,86 +346,165 @@ export function createSaveSystem({
 
     async function loadGarden() {
 
-        const data = getSavedData();
+        if (isLoading) return false;
 
+        const data = getSavedData();
 
         if (!data) {
 
             console.warn(
-                "No saved garden found."
+                "No valid saved garden found."
             );
 
             return false;
 
         }
 
+        isLoading = true;
 
-        // Clear current flowers first
-        flowerManager.clearGarden();
+        let restoredCount = 0;
+
+        try {
+
+            // Clear current garden
+
+            flowerManager.clearGarden();
 
 
-        // Restore flowers
-        for (const savedFlower of data.flowers) {
+            // Respect configured flower limit
 
-            const flower = await flowerManager.addFlower(
+            const maxFlowers =
+                CONFIG.flowers.maxFlowers ?? 100;
 
-                savedFlower.type,
 
-                {
+            const validFlowers = data.flowers
 
-                    x: savedFlower.position.x,
+                .filter(validateFlower)
 
-                    z: savedFlower.position.z
+                .slice(0, maxFlowers);
 
-                },
 
-                {
+            // Restore flowers individually
 
-                    grow: false,
+            for (const savedFlower of validFlowers) {
 
-                    rotation: savedFlower.rotation.y,
+                try {
 
-                    scale: savedFlower.scale
+                    const flower =
+                        await flowerManager.addFlower(
+
+                            savedFlower.type,
+
+                            {
+
+                                x: validNumber(
+                                    savedFlower.position.x
+                                ),
+
+                                z: validNumber(
+                                    savedFlower.position.z
+                                )
+
+                            },
+
+                            {
+
+                                grow: false,
+
+                                rotation: validNumber(
+                                    savedFlower.rotation.y
+                                ),
+
+                                scale: validNumber(
+                                    savedFlower.scale,
+                                    1
+                                )
+
+                            }
+
+                        );
+
+
+                    if (!flower) continue;
+
+
+                    flower.root.rotation.set(
+
+                        validNumber(
+                            savedFlower.rotation.x
+                        ),
+
+                        validNumber(
+                            savedFlower.rotation.y
+                        ),
+
+                        validNumber(
+                            savedFlower.rotation.z
+                        )
+
+                    );
+
+
+                    restoredCount++;
 
                 }
 
-            );
+                catch (error) {
 
+                    console.warn(
+                        `Could not restore ${savedFlower.type}:`,
+                        error
+                    );
 
-            if (flower) {
-
-                flower.root.rotation.set(
-
-                    savedFlower.rotation.x,
-
-                    savedFlower.rotation.y,
-
-                    savedFlower.rotation.z
-
-                );
+                }
 
             }
 
+
+            // Restore camera
+
+            restoreCamera(data.camera);
+
+
+            // Notify external callback
+
+            if (onLoad) {
+
+                await onLoad({
+
+                    ...data,
+
+                    restoredCount
+
+                });
+
+            }
+
+
+            console.info(
+                `Garden restored: ${restoredCount} flowers.`
+            );
+
+            return true;
+
         }
 
+        catch (error) {
 
-        // Restore camera
-        restoreCamera(data.camera);
+            console.error(
+                "Garden loading failed:",
+                error
+            );
 
-
-        if (onLoad) {
-
-            onLoad(data);
+            throw error;
 
         }
 
+        finally {
 
-        console.log(
-            "Garden loaded successfully."
-        );
+            isLoading = false;
 
-
-        return true;
+        }
 
     }
 
@@ -345,11 +515,28 @@ export function createSaveSystem({
 
     function deleteSavedGarden() {
 
-        localStorage.removeItem(STORAGE_KEY);
+        try {
 
-        console.log(
-            "Saved garden deleted."
-        );
+            localStorage.removeItem(STORAGE_KEY);
+
+            console.info(
+                "Saved garden deleted."
+            );
+
+            return true;
+
+        }
+
+        catch (error) {
+
+            console.error(
+                "Could not delete saved garden:",
+                error
+            );
+
+            return false;
+
+        }
 
     }
 
@@ -374,7 +561,6 @@ export function createSaveSystem({
         const data = getSavedData();
 
         if (!data) return null;
-
 
         return {
 
@@ -405,7 +591,9 @@ export function createSaveSystem({
 
         getSavedData,
 
-        getSaveInfo
+        getSaveInfo,
+
+        isLoading: () => isLoading
 
     };
 
