@@ -18,7 +18,6 @@ export function createPlantingSystem(
 
     const ground = scene?.userData?.ground;
 
-    // Correctly detect the canvas element.
     const canvas =
         container?.tagName === "CANVAS"
             ? container
@@ -61,22 +60,16 @@ export function createPlantingSystem(
         );
     }
 
-    function updatePointer(clientX, clientY) {
+    function getGroundPosition(clientX, clientY) {
         const rect = canvas.getBoundingClientRect();
 
-        if (!rect.width || !rect.height) return false;
+        if (!rect.width || !rect.height) return null;
 
         pointer.x =
             ((clientX - rect.left) / rect.width) * 2 - 1;
 
         pointer.y =
             -((clientY - rect.top) / rect.height) * 2 + 1;
-
-        return true;
-    }
-
-    function getGroundPosition(clientX, clientY) {
-        if (!updatePointer(clientX, clientY)) return null;
 
         raycaster.setFromCamera(pointer, camera);
 
@@ -87,10 +80,13 @@ export function createPlantingSystem(
 
         if (!intersections.length) return null;
 
-        const point = intersections[0].point;
+        // The raycast point is in WORLD coordinates.
+        const worldPoint = intersections[0].point;
 
-        // Convert world position to ground-local position.
-        const localPoint = ground.worldToLocal(point.clone());
+        // Use local coordinates only to check ground boundaries.
+        const localPoint = ground.worldToLocal(
+            worldPoint.clone()
+        );
 
         const width = ground.geometry.parameters.width;
         const depth = ground.geometry.parameters.height;
@@ -102,9 +98,11 @@ export function createPlantingSystem(
             return null;
         }
 
+        // IMPORTANT:
+        // FlowerManager expects WORLD x/z coordinates.
         return {
-            x: localPoint.x,
-            z: -localPoint.y
+            x: worldPoint.x,
+            z: worldPoint.z
         };
     }
 
@@ -112,14 +110,17 @@ export function createPlantingSystem(
         if (!isEnabled || disposed) return null;
 
         try {
-            const position = getGroundPosition(clientX, clientY);
+            const position = getGroundPosition(
+                clientX,
+                clientY
+            );
 
             if (!position) {
                 console.info("Click did not hit the garden ground.");
                 return null;
             }
 
-            console.log("Planting at:", position);
+            console.log("Flower world position:", position);
 
             const flower = await flowerManager.addFlower(
                 selectedFlower,
@@ -132,9 +133,14 @@ export function createPlantingSystem(
                 }
             );
 
-            if (disposed) return null;
+            if (disposed) {
+                if (flower?.id) {
+                    flowerManager.removeFlower(flower.id);
+                }
+                return null;
+            }
 
-            if (flower && onPlant) {
+            if (onPlant) {
                 onPlant(flower, position);
             }
 
