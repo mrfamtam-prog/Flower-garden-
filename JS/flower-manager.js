@@ -1,7 +1,8 @@
 
 /* ==========================================
    MOONLIT BLOOM
-   3D GARDEN — FLOWER MANAGER
+   3D GARDEN — ADVANCED FLOWER MANAGER
+   Tulip • Lily • Sunflower • Daisy
 ========================================== */
 
 import * as THREE from "three";
@@ -34,34 +35,44 @@ export function createFlowerManager(scene) {
     scene.userData.gardenObjects.add(flowerGroup);
 
 
-    // Loaded model cache
+    // ======================================
+    // MODEL STORAGE
+    // ======================================
+
     const modelCache = new Map();
 
-    // Active flower collection
+    const modelPromises = new Map();
+
     const flowers = new Map();
+
+    let pendingFlowers = 0;
+
+    let disposed = false;
 
 
     // ======================================
-    // LOAD AND CACHE FLOWER MODEL
+    // LOAD AND CACHE MODEL
     // ======================================
 
     async function loadModel(type) {
 
+        if (disposed) {
+            throw new Error("Flower manager has been disposed.");
+        }
+
         if (modelCache.has(type)) {
-
             return modelCache.get(type);
+        }
 
+        if (modelPromises.has(type)) {
+            return modelPromises.get(type);
         }
 
 
         const settings = CONFIG.flowers.types[type];
 
         if (!settings) {
-
-            throw new Error(
-                `Unknown flower type: ${type}`
-            );
-
+            throw new Error(`Unknown flower type: ${type}`);
         }
 
 
@@ -69,32 +80,95 @@ export function createFlowerManager(scene) {
             `./ASSETS/MODELS/${settings.model}`;
 
 
-        const gltf = await loader.loadAsync(
-            modelPath
-        );
+        const loadingPromise = loader.loadAsync(modelPath)
+            .then((gltf) => {
+
+                const model = gltf.scene;
+
+                model.traverse((object) => {
+
+                    if (!object.isMesh) return;
+
+                    object.castShadow = true;
+
+                    object.receiveShadow = true;
+
+                    if (object.material) {
+
+                        const materials = Array.isArray(object.material)
+                            ? object.material
+                            : [object.material];
+
+                        materials.forEach((material) => {
+
+                            material.side = THREE.FrontSide;
+
+                        });
+
+                    }
+
+                });
 
 
-        const model = gltf.scene;
+                modelCache.set(type, model);
+
+                return model;
+
+            })
+            .catch((error) => {
+
+                console.error(
+                    `Failed to load ${type} model:`,
+                    error
+                );
+
+                throw new Error(
+                    `Unable to load ${settings.model}. Check ASSETS/MODELS/.`
+                );
+
+            })
+            .finally(() => {
+
+                modelPromises.delete(type);
+
+            });
+
+
+        modelPromises.set(type, loadingPromise);
+
+        return loadingPromise;
+
+    }
+
+
+    // ======================================
+    // CREATE INDEPENDENT MODEL INSTANCE
+    // ======================================
+
+    function createModelInstance(originalModel) {
+
+        const model = originalModel.clone(true);
 
         model.traverse((object) => {
 
             if (!object.isMesh) return;
 
-            object.castShadow = true;
+            // Geometry remains shared with the cache.
+            // Materials are cloned to isolate each flower.
 
-            object.receiveShadow = true;
+            if (Array.isArray(object.material)) {
 
-            if (object.material) {
+                object.material = object.material.map(
+                    (material) => material.clone()
+                );
 
-                object.material.side =
-                    THREE.FrontSide;
+            } else if (object.material) {
+
+                object.material = object.material.clone();
 
             }
 
         });
-
-
-        modelCache.set(type, model);
 
         return model;
 
@@ -107,11 +181,26 @@ export function createFlowerManager(scene) {
 
     async function addFlower(
         type,
-        position,
+        position = {},
         options = {}
     ) {
 
-        if (flowers.size >= CONFIG.flowers.maxFlowers) {
+        if (disposed) {
+            throw new Error("Flower manager has been disposed.");
+        }
+
+
+        const settings = CONFIG.flowers.types[type];
+
+        if (!settings) {
+            throw new Error(`Invalid flower type: ${type}`);
+        }
+
+
+        if (
+            flowers.size + pendingFlowers >=
+            CONFIG.flowers.maxFlowers
+        ) {
 
             throw new Error(
                 "Maximum flower limit reached."
@@ -120,148 +209,156 @@ export function createFlowerManager(scene) {
         }
 
 
-        const settings = CONFIG.flowers.types[type];
+        pendingFlowers++;
 
-        if (!settings) {
 
-            throw new Error(
-                `Invalid flower type: ${type}`
+        try {
+
+            const originalModel = await loadModel(type);
+
+            if (disposed) {
+                throw new Error("Flower manager has been disposed.");
+            }
+
+
+            // Independent model and materials
+            const model = createModelInstance(originalModel);
+
+
+            // ==================================
+            // ROOT GROUP
+            // ==================================
+
+            const root = new THREE.Group();
+
+            root.name = `Flower_${type}`;
+
+            root.add(model);
+
+
+            // ==================================
+            // POSITION
+            // ==================================
+
+            const x = Number(position.x) || 0;
+
+            const z = Number(position.z) || 0;
+
+            const y = getTerrainHeight(x, z);
+
+            root.position.set(x, y, z);
+
+
+            // ==================================
+            // ROTATION
+            // ==================================
+
+            root.rotation.y =
+                options.rotation ?? Math.random() * Math.PI * 2;
+
+
+            // ==================================
+            // SCALE
+            // ==================================
+
+            const baseScale =
+                settings.scale * (options.scale ?? 1);
+
+
+            const targetScale = new THREE.Vector3(
+                baseScale,
+                baseScale,
+                baseScale
             );
 
+
+            // ==================================
+            // GROWTH ANIMATION
+            // ==================================
+
+            const growthEnabled =
+                options.grow !== false;
+
+            if (growthEnabled) {
+
+                root.scale.setScalar(0.001);
+
+            } else {
+
+                root.scale.copy(targetScale);
+
+            }
+
+
+            // ==================================
+            // UNIQUE IDENTIFICATION
+            // ==================================
+
+            const id = generateID();
+
+            root.userData = {
+
+                id,
+
+                type,
+
+                plantedAt: Date.now(),
+
+                isFlower: true,
+
+                targetScale: baseScale
+
+            };
+
+
+            // ==================================
+            // ADD TO GARDEN
+            // ==================================
+
+            flowerGroup.add(root);
+
+
+            const flowerData = {
+
+                id,
+
+                type,
+
+                object: root,
+
+                targetScale,
+
+                currentScale: growthEnabled
+                    ? 0.001
+                    : baseScale,
+
+                growthTime: 0,
+
+                growthDuration:
+                    options.growthDuration ??
+                    CONFIG.flowers.growthDuration,
+
+                isGrowing: growthEnabled
+
+            };
+
+
+            flowers.set(id, flowerData);
+
+
+            console.log(
+                `Flower planted successfully: ${type}`,
+                id
+            );
+
+
+            return flowerData;
+
+        } finally {
+
+            pendingFlowers--;
+
         }
-
-
-        const originalModel = await loadModel(type);
-
-
-        // Create independent model instance
-        const model = originalModel.clone(true);
-
-
-        // Create flower root
-        const root = new THREE.Group();
-
-        root.name = "Flower_" + type;
-
-
-        // Add model
-        root.add(model);
-
-
-        // ==================================
-        // POSITION
-        // ==================================
-
-        const x = position.x ?? 0;
-
-        const z = position.z ?? 0;
-
-        const y = getTerrainHeight(x, z);
-
-
-        root.position.set(x, y, z);
-
-
-        // ==================================
-        // ROTATION
-        // ==================================
-
-        root.rotation.y =
-            options.rotation ?? Math.random() * Math.PI * 2;
-
-
-        // ==================================
-        // SCALE
-        // ==================================
-
-        const baseScale =
-            settings.scale * (options.scale ?? 1);
-
-
-        const targetScale = new THREE.Vector3(
-            baseScale,
-            baseScale,
-            baseScale
-        );
-
-
-        // ==================================
-        // GROWTH INITIALIZATION
-        // ==================================
-
-        const growthEnabled =
-            options.grow !== false;
-
-        if (growthEnabled) {
-
-            root.scale.setScalar(0.001);
-
-        } else {
-
-            root.scale.copy(targetScale);
-
-        }
-
-
-        // ==================================
-        // UNIQUE IDENTIFICATION
-        // ==================================
-
-        const id = generateID();
-
-        root.userData = {
-
-            id,
-
-            type,
-
-            plantedAt: Date.now(),
-
-            isFlower: true
-
-        };
-
-
-        // ==================================
-        // ADD TO SCENE
-        // ==================================
-
-        flowerGroup.add(root);
-
-
-        const flowerData = {
-
-            id,
-
-            type,
-
-            object: root,
-
-            targetScale,
-
-            currentScale: growthEnabled ? 0.001 : baseScale,
-
-            growthTime: 0,
-
-            growthDuration:
-                options.growthDuration ??
-                CONFIG.flowers.growthDuration,
-
-            isGrowing: growthEnabled
-
-        };
-
-
-        flowers.set(id, flowerData);
-
-
-        console.log(
-            `🌸 ${type} planted successfully:`,
-            id
-        );
-
-
-        return flowerData;
 
     }
 
@@ -271,6 +368,9 @@ export function createFlowerManager(scene) {
     // ======================================
 
     function update(delta) {
+
+        if (disposed) return;
+
 
         flowers.forEach((flower) => {
 
@@ -308,7 +408,6 @@ export function createFlowerManager(scene) {
             flower.object.scale.setScalar(scale);
 
 
-            // Growth completed
             if (progress >= 1) {
 
                 flower.object.scale.copy(
@@ -318,6 +417,33 @@ export function createFlowerManager(scene) {
                 flower.isGrowing = false;
 
             }
+
+        });
+
+    }
+
+
+    // ======================================
+    // DISPOSE FLOWER INSTANCE
+    // ======================================
+
+    function disposeFlowerMaterials(root) {
+
+        root.traverse((object) => {
+
+            if (!object.isMesh || !object.material) {
+                return;
+            }
+
+            const materials = Array.isArray(object.material)
+                ? object.material
+                : [object.material];
+
+            materials.forEach((material) => {
+
+                material.dispose();
+
+            });
 
         });
 
@@ -338,24 +464,17 @@ export function createFlowerManager(scene) {
         flowerGroup.remove(flower.object);
 
 
-        // Dispose independent geometry
-        flower.object.traverse((object) => {
+        // Dispose only cloned materials.
+        // Cached geometry must remain available
+        // for other flowers of the same type.
 
-            if (!object.isMesh) return;
-
-            object.geometry.dispose();
-
-        });
+        disposeFlowerMaterials(flower.object);
 
 
         flowers.delete(id);
 
 
-        console.log(
-            "Flower removed:",
-            id
-        );
-
+        console.log("Flower removed:", id);
 
         return true;
 
@@ -363,15 +482,12 @@ export function createFlowerManager(scene) {
 
 
     // ======================================
-    // REMOVE ALL FLOWERS
+    // CLEAR GARDEN
     // ======================================
 
     function clearGarden() {
 
-        const ids = Array.from(
-            flowers.keys()
-        );
-
+        const ids = Array.from(flowers.keys());
 
         ids.forEach((id) => {
 
@@ -380,15 +496,13 @@ export function createFlowerManager(scene) {
         });
 
 
-        console.log(
-            "Garden flowers cleared."
-        );
+        console.log("Garden flowers cleared.");
 
     }
 
 
     // ======================================
-    // GET FLOWER BY ID
+    // GET FLOWER
     // ======================================
 
     function getFlower(id) {
@@ -404,9 +518,7 @@ export function createFlowerManager(scene) {
 
     function getAllFlowers() {
 
-        return Array.from(
-            flowers.values()
-        );
+        return Array.from(flowers.values());
 
     }
 
@@ -423,7 +535,57 @@ export function createFlowerManager(scene) {
 
 
     // ======================================
-    // RETURN PUBLIC API
+    // DISPOSE MANAGER
+    // ======================================
+
+    function dispose() {
+
+        if (disposed) return;
+
+        clearGarden();
+
+        disposed = true;
+
+
+        // Cached geometry/materials are disposed
+        // only after all flower instances are removed.
+
+        modelCache.forEach((model) => {
+
+            model.traverse((object) => {
+
+                if (!object.isMesh) return;
+
+                object.geometry?.dispose();
+
+                if (Array.isArray(object.material)) {
+
+                    object.material.forEach((material) => {
+                        material.dispose();
+                    });
+
+                } else {
+
+                    object.material?.dispose();
+
+                }
+
+            });
+
+        });
+
+
+        modelCache.clear();
+
+        modelPromises.clear();
+
+        scene.userData.gardenObjects.remove(flowerGroup);
+
+    }
+
+
+    // ======================================
+    // PUBLIC API
     // ======================================
 
     return {
@@ -442,7 +604,9 @@ export function createFlowerManager(scene) {
 
         getFlowerCount,
 
-        flowerGroup
+        flowerGroup,
+
+        dispose
 
     };
 
