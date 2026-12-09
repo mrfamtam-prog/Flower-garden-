@@ -3,65 +3,95 @@
 <head>
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
-  <meta name="theme-color" content="#100d20">
-  <meta name="description" content="A dreamy, interactive flower garden. Plant glowing flowers and watch your magical garden bloom.">
+  <meta name="theme-color" content="#0b1110">
+  <meta name="description" content="Moonlit Bloom — an immersive 3D garden where you can plant flowers and watch your sanctuary bloom.">
   <title>Moonlit Bloom — A Garden for You</title>
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-  <link href="https://fonts.googleapis.com/css2?family=DM+Sans:wght@400;500;600;700&family=Playfair+Display:wght@500;600;700&display=swap" rel="stylesheet">
+  <link href="https://fonts.googleapis.com/css2?family=DM+Sans:wght@400;500;600;700&family=Playfair+Display:ital,wght@0,500;0,600;0,700;1,500;1,600&display=swap" rel="stylesheet">
   <link rel="stylesheet" href="style.css">
+  <script type="importmap">
+  {
+    "imports": {
+      "three": "https://cdn.jsdelivr.net/npm/three@0.170.0/build/three.module.js",
+      "three/addons/": "https://cdn.jsdelivr.net/npm/three@0.170.0/examples/jsm/"
+    }
+  }
+  </script>
 </head>
 <body>
-  <div class="ambient ambient-one"></div>
-  <div class="ambient ambient-two"></div>
-  <div class="sky-glow"></div>
+  <div class="ambient ambient-one" aria-hidden="true"></div>
+  <div class="ambient ambient-two" aria-hidden="true"></div>
+  <div class="sky-glow" aria-hidden="true"></div>
 
-  <canvas id="gardenCanvas" aria-label="Interactive flower garden. Tap or click to plant a flower."></canvas>
-  <canvas id="natureCanvas" aria-hidden="true"></canvas>
+  <div class="site-shell">
+    <header class="topbar">
+      <a class="brand" href="#" aria-label="Moonlit Bloom home">
+        <span class="brand-mark">✿</span>
+        <span>moonlit <b>bloom</b></span>
+      </a>
+      <div class="top-note"><span class="live-dot"></span> YOUR LITTLE PIECE OF MAGIC</div>
+      <button class="sound-toggle" id="soundBtn" type="button" aria-label="Toggle ambient sound" aria-pressed="true">♫ <span>Sound</span></button>
+    </header>
 
-  <header class="topbar">
-    <a class="brand" href="#" aria-label="Moonlit Bloom home">
-      <span class="brand-mark">✿</span>
-      <span>moonlit <b>bloom</b></span>
-    </a>
-    <div class="top-note"><span class="live-dot"></span> YOUR LITTLE PIECE OF MAGIC</div>
-    <button class="sound-toggle" id="soundBtn" type="button" aria-label="Toggle ambient sound" title="Ambient sound is not enabled">♫ <span>Sound</span></button>
-  </header>
-
-  <main>
-    <section class="welcome-screen" id="welcomeScreen">
-      <div class="welcome-card">
-        <div class="eyebrow"><span>✧</span> A GARDEN MADE OF DREAMS <span>✧</span></div>
-        <div class="moon-icon" aria-hidden="true"><span></span></div>
-        <h1>Let your world<br><em>come into bloom.</em></h1>
-        <p>A quiet little place to plant flowers, follow fireflies<br class="desktop-break"> and make something beautiful.</p>
-        <button class="primary-btn" id="enterBtn" type="button">Enter the garden <span>↗</span></button>
-        <div class="welcome-foot"><span>✦</span> TAKE A BREATH. MAKE A WISH. <span>✦</span></div>
-      </div>
-      <div class="welcome-flower flower-left" aria-hidden="true">✿</div>
-      <div class="welcome-flower flower-right" aria-hidden="true">✽</div>
-    </section>
-
-    <section class="garden-ui" id="gardenUI" aria-label="Garden controls">
-      <div class="garden-heading">
-        <div class="eyebrow">YOUR PRIVATE SANCTUARY</div>
-        <h2>A little <em>more wonder.</em></h2>
-        <p id="instruction">Tap anywhere in the garden to plant your first flower.</p>
+    <main class="experience">
+      <div id="garden-container" class="garden-container" aria-label="Interactive 3D flower garden">
+        <div id="loading-status" class="loading-status" role="status">Preparing your garden…</div>
       </div>
 
-      <div class="garden-tip" id="gardenTip">
-        <span class="tip-sparkle">✧</span>
-        <span>Every flower begins with a little touch.</span>
-      </div>
+      <section class="welcome-screen" id="welcomeScreen">
+        <div class="welcome-card">
+          <div class="eyebrow"><span>✧</span> A GARDEN MADE OF DREAMS <span>✧</span></div>
+          <div class="moon-icon" aria-hidden="true"><span></span></div>
+          <h1>Let your world<br><em>come into bloom.</em></h1>
+          <p>A quiet little place to plant flowers, follow fireflies<br class="desktop-break"> and make something beautiful.</p>
+          <button class="primary-btn" id="enterBtn" type="button">Enter the garden <span>↗</span></button>
+          <div class="welcome-foot"><span>✦</span> TAKE A BREATH. MAKE A WISH. <span>✦</span></div>
+        </div>
+        <div class="welcome-flower flower-left" aria-hidden="true">✿</div>
+        <div class="welcome-flower flower-right" aria-hidden="true">✽</div>
+      </section>
 
-      <div class="controls">
-        <button class="control-btn" id="clearBtn" type="button"><span class="control-icon">↺</span><span>Clear garden</span></button>
-        <button class="control-btn bloom-btn" id="autoBtn" type="button" aria-pressed="false"><span class="control-icon">✧</span><span>Auto bloom</span></button>
-      </div>
-      <div class="bottom-caption"><span>GROW AT YOUR OWN PACE</span><span class="caption-divider"></span><span>MADE WITH A LITTLE MAGIC</span></div>
-    </section>
-  </main>
+      <section class="garden-ui" id="gardenUI" aria-label="Garden controls">
+        <div class="garden-heading">
+          <div class="eyebrow">YOUR PRIVATE SANCTUARY</div>
+          <h1>A little <em>more wonder.</em></h1>
+          <p>Choose a flower, then click an open patch of earth to plant it.</p>
+        </div>
 
-  <script src="script.js"></script>
+        <div class="garden-toolbar">
+          <div class="flower-picker">
+            <div class="section-label">CHOOSE YOUR FLOWER</div>
+            <div class="flower-options">
+              <button class="flower-option" type="button" data-flower="daisy" aria-pressed="true"><span class="flower-symbol daisy">✿</span><span>Daisy</span></button>
+              <button class="flower-option" type="button" data-flower="tulip" aria-pressed="false"><span class="flower-symbol tulip">✿</span><span>Tulip</span></button>
+              <button class="flower-option" type="button" data-flower="lily" aria-pressed="false"><span class="flower-symbol lily">✿</span><span>Lily</span></button>
+              <button class="flower-option" type="button" data-flower="sunflower" aria-pressed="false"><span class="flower-symbol sunflower">✿</span><span>Sunflower</span></button>
+            </div>
+          </div>
+
+          <div class="garden-actions">
+            <div class="garden-stats">
+              <span class="stat-label">BLOOMING</span>
+              <strong data-flower-count>0</strong>
+              <span class="stat-label">SELECTED</span>
+              <strong data-selected-flower>Daisy</strong>
+            </div>
+            <button class="action-btn active-action" type="button" data-planting-toggle aria-pressed="true">Planting: ON</button>
+            <button class="action-btn" type="button" data-save-garden>Save garden</button>
+            <button class="action-btn" type="button" data-load-garden>Load garden</button>
+            <button class="action-btn danger-action" type="button" data-clear-garden>Clear garden</button>
+          </div>
+        </div>
+
+        <div class="garden-footer">
+          <span id="garden-status" class="garden-status" data-garden-status role="status">Your garden is waiting to bloom.</span>
+          <span class="camera-hint">DRAG TO ORBIT · SCROLL TO ZOOM · RIGHT-DRAG TO PAN</span>
+        </div>
+      </section>
+    </main>
+  </div>
+
+  <script type="module" src="JS/main.js"></script>
 </body>
 </html>
